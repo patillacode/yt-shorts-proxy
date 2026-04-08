@@ -1,14 +1,21 @@
 # yt-shorts-proxy
 
-A self-hostable HTTP microservice that provides a [Piped](https://piped.video/)-compatible API for YouTube Shorts detection. Built as a sidecar for [FreshRSS](https://freshrss.org/) with the [xExtension-YouTubeChannel2RssFeed](https://github.com/cn-tools/cntools_FreshRssExtensions) extension, as a drop-in replacement for the defunct Piped service.
+A self-hostable HTTP microservice that provides a [Piped](https://piped.video/)-compatible API
+for YouTube Shorts detection.
+Built as a sidecar for [FreshRSS](https://freshrss.org/) with the
+[xExtension-YouTubeChannel2RssFeed](https://github.com/cn-tools/cntools_FreshRssExtensions)
+extension, as a drop-in replacement for the defunct Piped service.
 
 ## Why this exists
 
-FreshRSS's `xExtension-YouTubeChannel2RssFeed` extension can block YouTube Shorts from your RSS feed, but it requires a `3rd_party_url` pointing to a Piped-compatible API. Piped shut down in 2024, leaving the Shorts-blocking feature broken. This service replaces it — no API keys, no external dependencies, fully self-hosted.
+FreshRSS's `xExtension-YouTubeChannel2RssFeed` extension can block YouTube Shorts from your
+RSS feed, but it requires a `3rd_party_url` pointing to a Piped-compatible API.
+Piped shut down in 2024, leaving the Shorts-blocking feature broken.
+This service replaces it, no API keys, no external dependencies, fully self-hosted.
 
 ## What it does
 
-Exposes two endpoints that the extension calls:
+Exposes three endpoints that the extension calls:
 
 | Endpoint | When called | What it does |
 |----------|-------------|--------------|
@@ -22,11 +29,15 @@ Results are cached in SQLite:
 
 ## How Short detection works
 
-YouTube Shorts are accessible at `youtube.com/shorts/{id}`. Regular videos redirect away from that path to `/watch?v={id}`. This service follows the redirect and checks the final URL — no YouTube API key required.
+YouTube Shorts are accessible at `youtube.com/shorts/{id}`.
+Regular videos redirect away from that path to `/watch?v={id}`.
+This service follows the redirect and checks the final URL, no YouTube API key required.
 
 ## How channel resolution works
 
-Fetches `https://www.youtube.com/@{handle}` and extracts the channel ID via regex from the page HTML. Falls back to a secondary regex on `/channel/UC...` URLs if the primary match fails.
+Fetches `https://www.youtube.com/@{handle}` and extracts the channel ID via regex from the
+page HTML.
+Falls back to a secondary regex on `/channel/UC...` URLs if the primary match fails.
 
 ## Setup
 
@@ -49,7 +60,7 @@ curl http://localhost:8080/health
 # {"status": "ok"}
 ```
 
-### As a FreshRSS sidecar (recommended)
+### As a FreshRSS sidecar (main purpose)
 
 Add the service to your existing FreshRSS `compose.yml`:
 
@@ -71,7 +82,7 @@ services:
       options:
         max-size: "5m"
         max-file: "2"
-    # No ports needed — FreshRSS reaches it via the internal Docker network
+    # No ports needed, FreshRSS reaches it via the internal Docker network
 ```
 
 Create the env file:
@@ -104,10 +115,11 @@ docker exec freshrss wget -qO- http://yt-shorts-proxy:8080/health
 2. Go to **Extensions → YouTubeChannel2RssFeed → Configure**
 3. Set **3rd party URL** to: `http://yt-shorts-proxy:8080`
 4. Set **Shorts** to `block` (or `mark_as_read` if you prefer)
-5. Set **Short duration** to `120` (seconds — fallback detection threshold)
+5. Set **Short duration** to `120` (seconds, fallback detection threshold)
 6. Save
 
-After the next feed refresh, Shorts will be blocked. Check FreshRSS logs for confirmation:
+After the next feed refresh, Shorts will be blocked.
+Check FreshRSS logs for confirmation:
 
 ```bash
 docker exec freshrss grep 'YouTubeChannel2RssFeed' /var/www/FreshRSS/data/users/_/log.txt | tail -20
@@ -116,7 +128,7 @@ docker exec freshrss grep 'YouTubeChannel2RssFeed' /var/www/FreshRSS/data/users/
 
 ## Environment variables
 
-Copy `.env.sample` to `.env` and edit as needed. All variables are optional — defaults work out of the box.
+Copy `.env.sample` to `.env` and edit as needed. All variables are optional, defaults work out of the box.
 
 ### Server
 
