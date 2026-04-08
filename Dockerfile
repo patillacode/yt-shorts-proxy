@@ -1,16 +1,20 @@
-FROM ghcr.io/astral-sh/uv:latest AS uv
-FROM python:3.12-slim
-
-COPY --from=uv /uv /usr/local/bin/uv
+FROM ghcr.io/astral-sh/uv:python3.12-trixie
 
 WORKDIR /app
 
-COPY pyproject.toml .
-RUN uv pip install httpx --system
+ENV UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --frozen --no-install-project --no-dev
 
 COPY app.py cache.py detect.py notify.py .
 
 RUN mkdir -p /data
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8080
 
