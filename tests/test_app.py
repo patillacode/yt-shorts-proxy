@@ -6,6 +6,7 @@ import pytest
 
 import cache
 import detect
+import notify
 
 
 @pytest.fixture
@@ -179,3 +180,93 @@ def test_resolve_channel_uses_cache(tmp_db, monkeypatch):
     monkeypatch.setattr(detect._client, "get", should_not_be_called)
     assert detect.resolve_channel("@mkbhd") == "UCBcRF18a7Qf58cCRy5xuWwQ"
     assert called == []
+
+
+# ─── notify / ErrorTracker ──────────────────────────────────────────────────────
+
+@pytest.fixture
+def tracker():
+    t = notify.ErrorTracker()
+    t.threshold = 3
+    t.window = 60
+    t.cooldown = 3600
+    return t
+
+
+def test_no_notification_below_threshold(tracker):
+    sent = []
+    tracker._send = lambda msg, video_id: sent.append(msg)
+    for _ in range(2):
+        tracker.record_failure("vid1", "HTTP 429")
+    assert sent == []
+
+
+def test_notification_fires_at_threshold(tracker):
+    sent = []
+    tracker._send = lambda msg, video_id: sent.append((msg, video_id))
+    for _ in range(3):
+        tracker.record_failure("vid1", "HTTP 429")
+    assert len(sent) == 1
+    assert "vid1" in sent[0][1]
+
+
+def test_cooldown_prevents_second_notification(tracker):
+    sent = []
+    tracker._send = lambda msg, video_id: sent.append(msg)
+    for _ in range(3):
+        tracker.record_failure("vid1", "HTTP 429")
+    for _ in range(3):
+        tracker.record_failure("vid2", "HTTP 429")
+    assert len(sent) == 1
+
+
+def test_cooldown_allows_notification_after_expiry(tracker):
+    sent = []
+    tracker._send = lambda msg, video_id: sent.append(msg)
+    tracker.cooldown = 0  # No cooldown
+    for _ in range(3):
+        tracker.record_failure("vid1", "HTTP 429")
+    for _ in range(3):
+        tracker.record_failure("vid2", "HTTP 429")
+    assert len(sent) == 2
+
+
+def test_errors_outside_window_are_ignored(tracker):
+    sent = []
+    tracker._send = lambda msg, video_id: sent.append(msg)
+    old_time = time.time() - 120
+    tracker._errors = [old_time, old_time]
+    tracker.record_failure("vid1", "HTTP 429")  # Only 1 in window
+    assert sent == []
+
+
+def test_ntfy_send(monkeypatch):
+    sent = []
+    def fake_post(url, **kwargs):
+        sent.append((url, kwargs))
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        return resp
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.sh/test-topic")
+    monkeypatch.setenv("NTFY_PRIORITY", "high")
+    t = notify.ErrorTracker()
+    monkeypatch.setattr(t._http, "post", fake_post)
+    t._send_ntfy("[yt-shorts-proxy] 5 errors", "dQw4w9WgXcW")
+    assert len(sent) == 1
+    assert sent[0][0] == "https://ntfy.sh/test-topic"
+
+
+def test_telegram_send(monkeypatch):
+    sent = []
+    def fake_post(url, **kwargs):
+        sent.append((url, kwargs))
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        return resp
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    t = notify.ErrorTracker()
+    monkeypatch.setattr(t._http, "post", fake_post)
+    t._send_telegram("[yt-shorts-proxy] 5 errors", "dQw4w9WgXcW")
+    assert len(sent) == 1
+    assert "fake-token" in sent[0][0]
