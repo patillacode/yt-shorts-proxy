@@ -1,9 +1,13 @@
+import http.client
+import json
 import sqlite3
+import threading
 import time
 from unittest.mock import MagicMock
 
 import pytest
 
+import app
 import cache
 import detect
 import notify
@@ -270,3 +274,83 @@ def test_telegram_send(monkeypatch):
     t._send_telegram("[yt-shorts-proxy] 5 errors", "dQw4w9WgXcW")
     assert len(sent) == 1
     assert "fake-token" in sent[0][0]
+
+
+# ─── HTTP routing ────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def server(tmp_db, monkeypatch):
+    monkeypatch.setattr(cache, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+
+    def fake_detect_short(video_id):
+        return video_id == "SHORT_ID"
+
+    def fake_resolve_channel(handle):
+        mapping = {"mkbhd": "UCBcRF18a7Qf58cCRy5xuWwQ"}
+        return mapping.get(handle.lstrip("@"))
+
+    monkeypatch.setattr(app, "detect_short", fake_detect_short)
+    monkeypatch.setattr(app, "resolve_channel", fake_resolve_channel)
+
+    srv = app.make_server(port=0)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever)
+    thread.daemon = True
+    thread.start()
+    yield port
+    srv.shutdown()
+
+
+def get_json(port, path):
+    conn = http.client.HTTPConnection("127.0.0.1", port)
+    conn.request("GET", path)
+    resp = conn.getresponse()
+    return resp.status, json.loads(resp.read())
+
+
+def test_health(server):
+    status, body = get_json(server, "/health")
+    assert status == 200
+    assert body["status"] == "ok"
+
+
+def test_videos_short(server):
+    status, body = get_json(server, "/videos?part=short&id=SHORT_ID")
+    assert status == 200
+    assert body["items"][0]["short"]["available"] is True
+    assert body["items"][0]["contentDetails"]["duration"] == 0
+
+
+def test_videos_not_short(server):
+    status, body = get_json(server, "/videos?part=short&id=NORMAL_ID")
+    assert status == 200
+    assert body["items"][0]["short"]["available"] is False
+    assert body["items"][0]["contentDetails"]["duration"] == 999999
+
+
+def test_videos_missing_id(server):
+    status, body = get_json(server, "/videos?part=short")
+    assert status == 400
+
+
+def test_channels_found(server):
+    status, body = get_json(server, "/channels?handle=@mkbhd")
+    assert status == 200
+    assert body["items"][0]["id"] == "UCBcRF18a7Qf58cCRy5xuWwQ"
+
+
+def test_channels_not_found(server):
+    status, body = get_json(server, "/channels?handle=@nobody")
+    assert status == 404
+
+
+def test_channels_missing_handle(server):
+    status, body = get_json(server, "/channels")
+    assert status == 400
+
+
+def test_unknown_path(server):
+    status, body = get_json(server, "/unknown")
+    assert status == 404
