@@ -1,3 +1,6 @@
+default:
+    @just --list
+
 # Run all tests
 test:
     uv run pytest tests/ -v
