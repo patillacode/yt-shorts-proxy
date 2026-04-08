@@ -1,9 +1,11 @@
 import sqlite3
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
 import cache
+import detect
 
 
 @pytest.fixture
@@ -60,3 +62,120 @@ def test_channel_cache_expired(tmp_db):
     conn.commit()
     conn.close()
     assert cache.get_cached_channel("mkbhd") is None
+
+
+# ─── detect_short ───────────────────────────────────────────────────────────────
+
+def test_detect_short_returns_true(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    import httpx
+    mock_resp = MagicMock()
+    mock_resp.url = httpx.URL("https://www.youtube.com/shorts/abc123")
+    monkeypatch.setattr(detect._client, "get", lambda url, **kw: mock_resp)
+    assert detect.detect_short("abc123") is True
+
+
+def test_detect_short_returns_false_for_regular_video(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    import httpx
+    mock_resp = MagicMock()
+    mock_resp.url = httpx.URL("https://www.youtube.com/watch?v=abc123")
+    monkeypatch.setattr(detect._client, "get", lambda url, **kw: mock_resp)
+    assert detect.detect_short("abc123") is False
+
+
+def test_detect_short_returns_false_on_error(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    def raise_error(url, **kw):
+        raise Exception("connection refused")
+    monkeypatch.setattr(detect._client, "get", raise_error)
+    assert detect.detect_short("abc123") is False
+
+
+def test_detect_short_uses_cache(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    monkeypatch.setattr(cache, "DB_PATH", tmp_db)
+    cache.cache_video("cached_id", True)
+    called = []
+    def should_not_be_called(url, **kw):
+        called.append(True)
+    monkeypatch.setattr(detect._client, "get", should_not_be_called)
+    assert detect.detect_short("cached_id") is True
+    assert called == []
+
+
+def test_detect_short_caches_result(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    import httpx
+    mock_resp = MagicMock()
+    mock_resp.url = httpx.URL("https://www.youtube.com/shorts/new_id")
+    call_count = []
+    def count_calls(url, **kw):
+        call_count.append(1)
+        return mock_resp
+    monkeypatch.setattr(detect._client, "get", count_calls)
+    detect.detect_short("new_id")
+    detect.detect_short("new_id")
+    assert len(call_count) == 1  # second call hit cache
+
+
+# ─── resolve_channel ────────────────────────────────────────────────────────────
+
+def make_channel_page(channel_id: str) -> bytes:
+    return f'''<html><head>
+<script>"channelId":"{channel_id}","title"</script>
+</head></html>'''.encode()
+
+
+def test_resolve_channel_extracts_id(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    mock_resp = MagicMock()
+    mock_resp.text = make_channel_page("UCBcRF18a7Qf58cCRy5xuWwQ").decode()
+    monkeypatch.setattr(detect._client, "get", lambda url, **kw: mock_resp)
+    assert detect.resolve_channel("@mkbhd") == "UCBcRF18a7Qf58cCRy5xuWwQ"
+
+
+def test_resolve_channel_strips_at_prefix(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    mock_resp = MagicMock()
+    mock_resp.text = make_channel_page("UCBcRF18a7Qf58cCRy5xuWwQ").decode()
+    monkeypatch.setattr(detect._client, "get", lambda url, **kw: mock_resp)
+    assert detect.resolve_channel("mkbhd") == "UCBcRF18a7Qf58cCRy5xuWwQ"
+
+
+def test_resolve_channel_returns_none_on_error(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    def raise_error(url, **kw):
+        raise Exception("timeout")
+    monkeypatch.setattr(detect._client, "get", raise_error)
+    assert detect.resolve_channel("@unknown") is None
+
+
+def test_resolve_channel_returns_none_when_id_not_found(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    mock_resp = MagicMock()
+    mock_resp.text = "<html><body>No channel here</body></html>"
+    monkeypatch.setattr(detect._client, "get", lambda url, **kw: mock_resp)
+    assert detect.resolve_channel("@ghost") is None
+
+
+def test_resolve_channel_uses_cache(tmp_db, monkeypatch):
+    monkeypatch.setattr(detect, "DB_PATH", tmp_db)
+    monkeypatch.setattr(detect, "REQUEST_DELAY", 0.0)
+    monkeypatch.setattr(cache, "DB_PATH", tmp_db)
+    cache.cache_channel("mkbhd", "UCBcRF18a7Qf58cCRy5xuWwQ")
+    called = []
+    def should_not_be_called(url, **kw):
+        called.append(True)
+    monkeypatch.setattr(detect._client, "get", should_not_be_called)
+    assert detect.resolve_channel("@mkbhd") == "UCBcRF18a7Qf58cCRy5xuWwQ"
+    assert called == []
