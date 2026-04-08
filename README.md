@@ -1,7 +1,7 @@
 # yt-shorts-proxy
 
-A self-hostable HTTP microservice that provides a [Piped](https://piped.video/)-compatible API
-for YouTube Shorts detection.
+A self-hostable HTTP microservice that provides a [Piped](https://piped.video/)-compatible API for YouTube Shorts detection.
+
 Built as a sidecar for [FreshRSS](https://freshrss.org/) with the
 [xExtension-YouTubeChannel2RssFeed](https://github.com/cn-tools/cntools_FreshRssExtensions)
 extension, as a drop-in replacement for the defunct Piped service.
@@ -10,7 +10,9 @@ extension, as a drop-in replacement for the defunct Piped service.
 
 FreshRSS's `xExtension-YouTubeChannel2RssFeed` extension can block YouTube Shorts from your
 RSS feed, but it requires a `3rd_party_url` pointing to a Piped-compatible API.
+
 Piped shut down in 2024, leaving the Shorts-blocking feature broken.
+
 This service replaces it, no API keys, no external dependencies, fully self-hosted.
 
 ## What it does
@@ -30,13 +32,16 @@ Results are cached in SQLite:
 ## How Short detection works
 
 YouTube Shorts are accessible at `youtube.com/shorts/{id}`.
+
 Regular videos redirect away from that path to `/watch?v={id}`.
+
 This service follows the redirect and checks the final URL, no YouTube API key required.
 
 ## How channel resolution works
 
 Fetches `https://www.youtube.com/@{handle}` and extracts the channel ID via regex from the
 page HTML.
+
 Falls back to a secondary regex on `/channel/UC...` URLs if the primary match fails.
 
 ## Setup
