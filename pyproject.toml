@@ -1,0 +1,11 @@
+[project]
+name = "yt-shorts-proxy"
+version = "0.1.0"
+description = "Self-hostable Piped-compatible API for YouTube Shorts filtering"
+license = { text = "MIT" }
+authors = [{ name = "patillacode" }]
+requires-python = ">=3.12"
+dependencies = ["httpx"]
+
+[dependency-groups]
+dev = ["pytest", "pytest-mock", "pytest-httpx", "ruff"]
