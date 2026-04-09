@@ -1,0 +1,32 @@
+name: Build and Push Docker Image
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-push:
+    runs-on: docker
+    container:
+      image: docker:cli
+
+    steps:
+      - name: Install git
+        run: apk add --no-cache git
+
+      - name: Checkout
+        run: git clone --depth 1 --branch ${{ github.ref_name }} https://forgejo.patilla.es/${{ github.repository }}.git .
+
+      - name: Log in to Forgejo Container Registry
+        run: |
+          echo "${{ secrets.REGISTRY_TOKEN }}" | \
+            docker login forgejo.patilla.es -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          IMAGE="forgejo.patilla.es/${{ github.repository }}"
+          VERSION="${{ github.ref_name }}"
+          docker build -t "${IMAGE}:${VERSION}" -t "${IMAGE}:latest" .
+          docker push "${IMAGE}:${VERSION}"
+          docker push "${IMAGE}:latest"
