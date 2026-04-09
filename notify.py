@@ -6,6 +6,7 @@ import httpx
 
 _SERVICE_NAME = os.environ.get("SERVICE_NAME", "yt-shorts-proxy")
 _NTFY_URL = os.environ.get("NTFY_URL", "")
+_NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 _NTFY_PRIORITY = os.environ.get("NTFY_PRIORITY", "high")
 _TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 _TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
@@ -54,12 +55,16 @@ class ErrorTracker:
 
     def _send_ntfy(self, message: str, video_id: str) -> None:
         ntfy_url = os.environ.get("NTFY_URL", _NTFY_URL)
+        ntfy_token = os.environ.get("NTFY_TOKEN", _NTFY_TOKEN)
         ntfy_priority = os.environ.get("NTFY_PRIORITY", _NTFY_PRIORITY)
+        headers: dict[str, str] = {"Priority": ntfy_priority, "Title": _SERVICE_NAME}
+        if ntfy_token:
+            headers["Authorization"] = f"Bearer {ntfy_token}"
         try:
             resp = self._http.post(
                 ntfy_url,
                 content=message.encode(),
-                headers={"Priority": ntfy_priority, "Title": _SERVICE_NAME},
+                headers=headers,
             )
             resp.raise_for_status()
         except Exception as e:
