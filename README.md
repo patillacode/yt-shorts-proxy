@@ -31,11 +31,15 @@ Results are cached in SQLite:
 
 ## How Short detection works
 
-YouTube Shorts are accessible at `youtube.com/shorts/{id}`.
+Uses the YouTube oEmbed API:
 
-Regular videos redirect away from that path to `/watch?v={id}`.
+```
+GET https://www.youtube.com/oembed?url=https://www.youtube.com/shorts/{id}&format=json
+```
 
-This service follows the redirect and checks the final URL, no YouTube API key required.
+The response includes thumbnail dimensions. Shorts are always portrait (`height > width`);
+regular videos are landscape. This approach bypasses EU consent walls and requires no
+YouTube API key.
 
 ## How channel resolution works
 
@@ -50,21 +54,6 @@ Falls back to a secondary regex on `/channel/UC...` URLs if the primary match fa
 
 - Docker and Docker Compose
 
-### Standalone (for testing)
-
-```bash
-git clone https://forgejo.patilla.es/patillacode/yt-shorts-proxy.git
-cd yt-shorts-proxy
-cp .env.sample .env
-# Edit .env if needed (defaults work for basic usage)
-mkdir -p data
-# Expose port for local testing:
-# Uncomment the ports section in docker-compose.yml first
-docker compose up -d
-curl http://localhost:8080/health
-# {"status": "ok"}
-```
-
 ### As a FreshRSS sidecar (main purpose)
 
 Add the service to your existing FreshRSS `compose.yml`:
@@ -74,8 +63,7 @@ services:
   # ... your existing freshrss service ...
 
   yt-shorts-proxy:
-    build:
-      context: /path/to/yt-shorts-proxy   # path to your checkout
+    image: forgejo.patilla.es/patillacode/yt-shorts-proxy:latest
     container_name: yt-shorts-proxy
     restart: unless-stopped
     volumes:
@@ -102,7 +90,7 @@ Start the sidecar:
 ```bash
 cd /path/to/freshrss
 mkdir -p yt-shorts-cache
-docker compose up -d --build yt-shorts-proxy
+docker compose up -d yt-shorts-proxy
 docker compose logs yt-shorts-proxy
 # yt-shorts-proxy listening on :8080
 ```
@@ -111,6 +99,20 @@ Verify FreshRSS can reach it:
 
 ```bash
 docker exec freshrss wget -qO- http://yt-shorts-proxy:8080/health
+# {"status": "ok"}
+```
+
+### Standalone (for testing)
+
+```bash
+mkdir -p yt-shorts-test && cd yt-shorts-test
+curl -O https://forgejo.patilla.es/patillacode/yt-shorts-proxy/raw/branch/main/docker-compose.yml
+curl -O https://forgejo.patilla.es/patillacode/yt-shorts-proxy/raw/branch/main/.env.sample
+cp .env.sample .env
+mkdir -p data
+# Uncomment the ports section in docker-compose.yml first
+docker compose up -d
+curl http://localhost:8080/health
 # {"status": "ok"}
 ```
 
@@ -208,9 +210,9 @@ just run            # run locally (uses ./data/cache.db)
 just lint           # ruff check
 just fmt            # ruff format
 just check          # lint + format check (CI)
-just docker-build   # build Docker image
+just docker-build   # build Docker image locally
 just docker-run     # run container on port 8080
-just pr             # print the develop → main PR URL
+just pr             # print the current branch PR URL
 just release v1.2.3 # tag, push, and print the Forgejo release URL
 ```
 
@@ -218,16 +220,14 @@ just release v1.2.3 # tag, push, and print the Forgejo release URL
 
 ```
 main       production, protected, Docker images built from here
-develop    integration branch, merged into main via PR
-feature/*  short-lived branches off develop
+feature/*  short-lived branches, merged into main via PR
 ```
 
-1. Branch off `develop`, make changes, open a PR back into `develop`
-2. After reviewing and merging, open a PR from `develop` into `main` with `just pr`
-3. Once merged into `main`, cut a release:
+1. Branch off `main`, make changes, open a PR back into `main` with `just pr`
+2. Once merged into `main`, cut a release:
 
 ```bash
-just release v0.2.0
+just release v0.3.0
 # Then open the printed URL to create the release on Forgejo
 ```
 
@@ -247,6 +247,12 @@ The image is published to the Forgejo container registry:
 ```
 forgejo.patilla.es/patillacode/yt-shorts-proxy:latest
 forgejo.patilla.es/patillacode/yt-shorts-proxy:v0.1.0
+```
+
+Pull it with:
+
+```bash
+docker pull forgejo.patilla.es/patillacode/yt-shorts-proxy:latest
 ```
 
 ## License

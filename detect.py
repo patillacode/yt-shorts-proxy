@@ -7,7 +7,6 @@ import httpx
 
 import cache
 
-DB_PATH = os.environ.get("DB_PATH", "/data/cache.db")
 REQUEST_DELAY = float(os.environ.get("REQUEST_DELAY", "1.0"))
 
 _DEFAULT_UA = (
@@ -53,12 +52,17 @@ def detect_short(video_id: str) -> bool:
     if cached is not None:
         return cached
 
-    try:
-        resp = _yt_get(f"https://www.youtube.com/shorts/{video_id}")
-        result = "/shorts/" in str(resp.url)
-    except Exception:
-        return False
-
+    resp = _yt_get(
+        f"https://www.youtube.com/oembed"
+        f"?url=https://www.youtube.com/shorts/{video_id}&format=json"
+    )
+    if resp.status_code != 200:
+        return False  # don't cache: age-restricted, unlisted, 404 — retry next time
+    data = resp.json()
+    w, h = data.get("width", 0), data.get("height", 0)
+    if not w or not h:
+        raise ValueError(f"oEmbed returned no dimensions for video {video_id}")
+    result = h > w
     cache.cache_video(video_id, result)
     return result
 

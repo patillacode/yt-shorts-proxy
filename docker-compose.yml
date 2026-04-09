@@ -1,6 +1,6 @@
 services:
   yt-shorts-proxy:
-    build: .
+    image: forgejo.patilla.es/patillacode/yt-shorts-proxy:latest
     container_name: yt-shorts-proxy
     restart: unless-stopped
     volumes:

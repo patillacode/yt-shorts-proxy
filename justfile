@@ -26,10 +26,10 @@ check:
     uv run ruff check .
     uv run ruff format --check .
 
-# Open a PR from develop into main on Forgejo
+# Open a PR from the current branch into main on Forgejo
 pr:
     @echo "Open in browser:"
-    @echo "  https://forgejo.patilla.es/patillacode/yt-shorts-proxy/compare/main...develop"
+    @echo "  https://forgejo.patilla.es/patillacode/yt-shorts-proxy/compare/main...$(git branch --show-current)"
 
 # Create a git tag and push it to trigger the CI release build
 # Usage: just release v0.1.0
