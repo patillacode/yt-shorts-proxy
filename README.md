@@ -204,12 +204,49 @@ Available commands:
 ```bash
 just test           # run all tests
 just test-k cache   # run tests matching a pattern
-just run            # run locally (uses /tmp for DB)
+just run            # run locally (uses ./data/cache.db)
 just lint           # ruff check
 just fmt            # ruff format
 just check          # lint + format check (CI)
 just docker-build   # build Docker image
 just docker-run     # run container on port 8080
+just pr             # print the develop → main PR URL
+just release v1.2.3 # tag, push, and print the Forgejo release URL
+```
+
+## Branch strategy and release flow
+
+```
+main       production, protected, Docker images built from here
+develop    integration branch, merged into main via PR
+feature/*  short-lived branches off develop
+```
+
+1. Branch off `develop`, make changes, open a PR back into `develop`
+2. After reviewing and merging, open a PR from `develop` into `main` with `just pr`
+3. Once merged into `main`, cut a release:
+
+```bash
+just release v0.2.0
+# Then open the printed URL to create the release on Forgejo
+```
+
+## CI
+
+Two Forgejo Actions workflows run automatically:
+
+| Workflow | Trigger | What it does |
+|----------|---------|--------------|
+| `test.yml` | Push or PR to `main` | Runs the full pytest suite |
+| `docker.yml` | Push of a `v*` tag | Runs tests, then builds and pushes the Docker image |
+
+The Docker build only runs if tests pass.
+
+The image is published to the Forgejo container registry:
+
+```
+forgejo.patilla.es/patillacode/yt-shorts-proxy:latest
+forgejo.patilla.es/patillacode/yt-shorts-proxy:v0.1.0
 ```
 
 ## License
